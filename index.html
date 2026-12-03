@@ -42,7 +42,7 @@ button:disabled{opacity:.6;cursor:progress}
 <iframe id="view" title="Preview"></iframe>
 <script>
 (function(){
-  var SALT='4ba4f82a62b3ddad8ccc59671c5d1adb', IT=600000, MF='47821286e748f9a8.bin';
+  var SALT='0b42eca07363c4289ebc0e0edc5891eb', IT=600000, MF='f4e8666d7e6dd28d.bin';
   var key=null, man=null, urls={}, msg=document.getElementById('msg'), go=document.getElementById('go'), view=document.getElementById('view');
   function hex(s){var a=new Uint8Array(s.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(s.substr(i*2,2),16);return a;}
   function say(t,err){msg.textContent=t;msg.className=err?'err':'';}
