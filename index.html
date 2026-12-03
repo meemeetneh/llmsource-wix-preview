@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Private preview</title>
+<style>
+:root{--bg:#F4F4EF;--card:#FFFFFF;--ink:#1D1D1B;--muted:#6B6B66;--line:#DEDED7;--accent:#C6F432;--err:#B3261E;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1F1F1D;--ink:#F2F2EC;--muted:#A3A39C;--line:#363633;--err:#F2B8B5}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#gate{min-height:100%;display:grid;place-items:center;padding:24px 16px}
+form{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px}
+.mark{width:40px;height:40px;border-radius:10px;background:var(--ink);display:grid;place-items:center;margin-bottom:18px}
+.mark span{width:14px;height:14px;border-radius:50%;background:var(--accent)}
+h1{font-size:20px;line-height:1.3;margin:0 0 4px;font-weight:650}
+p{margin:0 0 20px;color:var(--muted);font-size:14px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+input{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+input:focus{outline:2px solid var(--ink);outline-offset:1px}
+button{margin-top:14px;width:100%;font:inherit;font-weight:600;padding:11px 12px;border:0;border-radius:10px;background:var(--ink);color:var(--card);cursor:pointer}
+button:disabled{opacity:.6;cursor:progress}
+#msg{min-height:21px;margin:12px 0 0;font-size:14px;color:var(--muted)}
+#msg.err{color:var(--err)}
+#view{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#fff}
+</style>
+</head>
+<body>
+<div id="gate">
+  <form id="f" autocomplete="on">
+    <div class="mark" aria-hidden="true"><span></span></div>
+    <h1>Private preview</h1>
+    <p>Enter the password you were given to open this page.</p>
+    <label for="pw">Password</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button id="go" type="submit">Open</button>
+    <div id="msg" role="status" aria-live="polite"></div>
+  </form>
+</div>
+<iframe id="view" title="Preview"></iframe>
+<script>
+(function(){
+  var SALT='dcc87dc95a4f7afd7aa8106ef680a466', IT=600000, MF='21ee2d6f885d67ad.bin';
+  var key=null, man=null, urls={}, msg=document.getElementById('msg'), go=document.getElementById('go'), view=document.getElementById('view');
+  function hex(s){var a=new Uint8Array(s.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(s.substr(i*2,2),16);return a;}
+  function say(t,err){msg.textContent=t;msg.className=err?'err':'';}
+  async function dec(f){
+    var r=await fetch('d/'+f);if(!r.ok)throw new Error('missing '+f);
+    var b=new Uint8Array(await r.arrayBuffer());
+    return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
+  }
+  async function open(id){
+    var p=man.pages[id]||man.pages.app;id=man.pages[id]?id:'app';
+    var need=p.assets.filter(function(a){return !urls[a];});
+    for(var i=0;i<need.length;i++){
+      say('Loading files… '+(i+1)+' of '+need.length);
+      var a=man.assets[need[i]];
+      urls[need[i]]=URL.createObjectURL(new Blob([await dec(a.f)],{type:a.type}));
+    }
+    var html=new TextDecoder().decode(await dec(p.f)).replace(/@@(A\d+)@@/g,function(_,a){return urls[a]||'';});
+    if(view.src)URL.revokeObjectURL(view.src);
+    view.src=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+    document.title=p.title;history.replaceState(null,'','#'+id);
+    document.getElementById('gate').style.display='none';view.style.display='block';say('');
+  }
+  window.__open=function(id){open(id).catch(function(){say('Could not open that page.',true);});};
+  document.getElementById('f').addEventListener('submit',async function(e){
+    e.preventDefault();go.disabled=true;say('Checking…');
+    try{
+      var raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(document.getElementById('pw').value.trim()),'PBKDF2',false,['deriveKey']);
+      key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:hex(SALT),iterations:IT,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt']);
+      try{man=JSON.parse(new TextDecoder().decode(await dec(MF)));}
+      catch(err){key=null;go.disabled=false;say('That password is not right. Try again.',true);document.getElementById('pw').select();return;}
+      await open(location.hash.slice(1));
+    }catch(err){go.disabled=false;say('Something went wrong loading the page. Refresh and try again.',true);}
+  });
+})();
+</script>
+</body>
+</html>
